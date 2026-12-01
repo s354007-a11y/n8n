@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>自動化商店訂單系統</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+    /* 自訂捲軸樣式 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="bg-indigo-600 text-white p-2 rounded-lg shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-slate-900 tracking-tight">自動化商店訂單系統</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">GAS 商品同步 & n8n 自動化接單</p>
+        </div>
+      </div>
+      
+      <button onclick="fetchProducts()" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 bg-slate-100 hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        重新整理商品
+      </button>
+    </div>
+  </header>
+
+  <!-- 全域提示訊息區塊 (Alert) -->
+  <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-6">
+    <div id="alert-box" class="hidden rounded-xl p-4 border shadow-sm transition-all duration-300 flex items-start justify-between gap-3" role="alert">
+      <div class="flex items-start gap-3">
+        <div id="alert-icon" class="mt-0.5 shrink-0"></div>
+        <div>
+          <h3 id="alert-title" class="font-semibold text-sm"></h3>
+          <p id="alert-message" class="text-sm mt-0.5 opacity-90"></p>
+        </div>
+      </div>
+      <button onclick="hideAlert()" class="text-current opacity-60 hover:opacity-100 transition-opacity p-1">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+          <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- 主要內容區：左側商品列表 / 右側購物車與結帳 -->
+  <main class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex-grow">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      
+      <!-- 左側：商品列表區 (佔 7 欄) -->
+      <section class="lg:col-span-7 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+            <span class="w-1.5 h-5 bg-indigo-600 rounded-full inline-block"></span>
+            商品目錄
+          </h2>
+          <span id="product-count" class="text-xs font-medium text-slate-500 bg-slate-200/70 px-2.5 py-1 rounded-full">載入中...</span>
+        </div>
+
+        <!-- 載入中骨架屏 (Skeleton) -->
+        <div id="loading-skeleton" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 animate-pulse space-y-3">
+            <div class="h-40 bg-slate-200 rounded-lg"></div>
+            <div class="h-5 bg-slate-200 rounded w-2/3"></div>
+            <div class="h-4 bg-slate-200 rounded w-full"></div>
+            <div class="flex justify-between items-center pt-2">
+              <div class="h-6 bg-slate-200 rounded w-20"></div>
+              <div class="h-9 bg-slate-200 rounded w-24"></div>
+            </div>
+          </div>
+          <div class="bg-white p-4 rounded-xl border border-slate-200 animate-pulse space-y-3">
+            <div class="h-40 bg-slate-200 rounded-lg"></div>
+            <div class="h-5 bg-slate-200 rounded w-2/3"></div>
+            <div class="h-4 bg-slate-200 rounded w-full"></div>
+            <div class="flex justify-between items-center pt-2">
+              <div class="h-6 bg-slate-200 rounded w-20"></div>
+              <div class="h-9 bg-slate-200 rounded w-24"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 商品卡片容器 -->
+        <div id="product-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4 hidden">
+          <!-- 動態渲染商品卡片 -->
+        </div>
+      </section>
+
+      <!-- 右側：即時購物車與結帳表單 (佔 5 欄) -->
+      <section class="lg:col-span-5 space-y-6 lg:sticky lg:top-24">
+        
+        <!-- 購物車區塊 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+            <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
+              購物車明細
+            </h2>
+            <button id="clear-cart-btn" onclick="clearCart()" class="text-xs text-rose-500 hover:text-rose-700 font-medium hidden">
+              清空全部
+            </button>
+          </div>
+
+          <!-- 購物車列表 -->
+          <div id="cart-items" class="p-5 max-h-80 overflow-y-auto divide-y divide-slate-100">
+            <!-- 空購物車預設狀態 -->
+            <div class="py-8 text-center text-slate-400">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto mb-2 opacity-40" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+              </svg>
+              <p class="text-sm">購物車目前是空的，請從左側選購商品</p>
+            </div>
+          </div>
+
+          <!-- 總金額計算區 -->
+          <div class="p-5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+            <div>
+              <span class="text-sm text-slate-500">總計金額</span>
+              <span id="total-qty" class="text-xs text-slate-400 ml-1">(0 件商品)</span>
+            </div>
+            <div class="text-2xl font-bold text-indigo-600">
+              NT$ <span id="cart-total">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 結帳表單區塊 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+          <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            訂購人資訊
+          </h2>
+
+          <form id="checkout-form" onsubmit="handleOrderSubmit(event)" class="space-y-4">
+            <div>
+              <label for="customer-name" class="block text-sm font-medium text-slate-700 mb-1">
+                姓名 <span class="text-rose-500">*</span>
+              </label>
+              <input type="text" id="customer-name" name="name" required placeholder="請輸入收件人真實姓名"
+                class="w-full px-3.5 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all text-sm">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="customer-phone" class="block text-sm font-medium text-slate-700 mb-1">
+                  手機號碼 <span class="text-rose-500">*</span>
+                </label>
+                <input type="tel" id="customer-phone" name="phone" required placeholder="0912-345-678"
+                  class="w-full px-3.5 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all text-sm">
+              </div>
+
+              <div>
+                <label for="customer-email" class="block text-sm font-medium text-slate-700 mb-1">
+                  電子郵件 <span class="text-rose-500">*</span>
+                </label>
+                <input type="email" id="customer-email" name="email" required placeholder="example@email.com"
+                  class="w-full px-3.5 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all text-sm">
+              </div>
+            </div>
+
+            <div>
+              <label for="customer-note" class="block text-sm font-medium text-slate-700 mb-1">
+                訂單備註
+              </label>
+              <textarea id="customer-note" name="note" rows="2" placeholder="如有特殊配送需求或統一編號請填寫於此..."
+                class="w-full px-3.5 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all text-sm resize-none"></textarea>
+            </div>
+
+            <button type="submit" id="submit-btn"
+              class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 mt-2">
+              <span id="submit-btn-text">確認送出訂單</span>
+              <svg id="submit-spinner" class="animate-spin h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+            </button>
+          </form>
+        </div>
+
+      </section>
+    </div>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 mt-12">
+    <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400">
+      自動化商店訂單系統 &copy; 2026 | Powered by Google Apps Script & n8n
+    </div>
+  </footer>
+
+  <!-- JavaScript 邏輯區 -->
+  <script>
+    // API 設定
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwvpME08RfUDkaHKZ95AnLtoKxAGbMkuqpY9JlURutPanapy4S58QOEN8Kb-7ixelkZ/exec';
+    const N8N_WEBHOOK_URL = 'http://localhost:5678/webhook-test/ctsh';
+
+    // 狀態管理
+    let products = [];
+    let cart = [];
+
+    // 頁面載入後自動讀取商品
+    document.addEventListener('DOMContentLoaded', () => {
+      fetchProducts();
+    });
+
+    /**
+     * 1. 從 Google Apps Script 讀取商品資料
+     */
+    async function fetchProducts() {
+      const skeleton = document.getElementById('loading-skeleton');
+      const productGrid = document.getElementById('product-grid');
+      const productCount = document.getElementById('product-count');
+
+      skeleton.classList.remove('hidden');
+      productGrid.classList.add('hidden');
+      productCount.textContent = '載入中...';
+
+      try {
+        const response = await fetch(GAS_API_URL);
+        if (!response.ok) {
+          throw new Error(`HTTP 錯誤狀態碼: ${response.status}`);
+        }
+
+        const rawData = await response.json();
+        
+        // 相容不同 GAS 回傳格式（直接為陣列，或包在 data / products / items 屬性內）
+        const list = Array.isArray(rawData) 
+          ? rawData 
+          : (rawData.data || rawData.products || rawData.items || []);
+
+        // 標準化商品欄位名稱（相容中英文常見欄位名稱）
+        products = list.map((item, index) => ({
+          id: String(item.id || item.ID || item.商品編號 || `prod-${index + 1}`),
+          name: item.name || item.title || item.商品名稱 || item.品名 || `未命名商品 ${index + 1}`,
+          price: Number(item.price || item.價格 || item.單價 || 0),
+          description: item.description || item.desc || item.描述 || item.說明 || '精選優質商品，歡迎選購。',
+          image: item.image || item.img || item.imageUrl || item.圖片 || ''
+        }));
+
+        renderProducts();
+      } catch (error) {
+        console.error('讀取 GAS 商品資料失敗:', error);
+        showAlert('error', '無法載入商品資料', `連線至 Google Apps Script 時發生錯誤：${error.message}。請確認 GAS 部署權限設為「所有人」。`);
+        productCount.textContent = '載入失敗';
+      } finally {
+        skeleton.classList.add('hidden');
+        productGrid.classList.remove('hidden');
+      }
+    }
+
+    /**
+     * 渲染商品卡片列表
+     */
+    function renderProducts() {
+      const productGrid = document.getElementById('product-grid');
+      const productCount = document.getElementById('product-count');
+
+      productCount.textContent = `共 ${products.length} 項商品`;
+
+      if (products.length === 0) {
+        productGrid.innerHTML = `
+          <div class="col-span-full bg-white p-8 rounded-xl border border-slate-200 text-center text-slate-500">
+            目前沒有任何上架商品。
+          </div>
+        `;
+        return;
+      }
+
+      productGrid.innerHTML = products.map(product => {
+        // 若無圖片網址，提供美觀的預設佔位圖示
+        const imageHtml = product.image 
+          ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" class="w-full h-44 object-cover group-hover:scale-105 transition-transform duration-300" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'w-full h-44 bg-slate-100 flex items-center justify-center text-slate-400\\'><svg class=\\'w-12 h-12\\' fill=\\'none\\' stroke=\\'currentColor\\' viewBox=\\'0 0 24 24\\'><path stroke-linecap=\\'round\\' stroke-linejoin=\\'round\\' stroke-width=\\'1.5\\' d=\\'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z\\'/></svg></div>'">`
+          : `<div class="w-full h-44 bg-gradient-to-br from-indigo-50 to-slate-100 flex items-center justify-center text-indigo-300">
+               <svg xmlns="http://www.w3.org/2000/svg" class="h-14 w-14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+               </svg>
+             </div>`;
+
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col group">
+            <div class="overflow-hidden relative">
+              ${imageHtml}
+              <span class="absolute top-2.5 left-2.5 bg-white/90 backdrop-blur-sm text-slate-600 text-[11px] font-medium px-2 py-0.5 rounded-md shadow-sm">
+                #${escapeHtml(product.id)}
+              </span>
+            </div>
+            <div class="p-4 flex-grow flex flex-col justify-between">
+              <div>
+                <h3 class="font-bold text-slate-800 text-base line-clamp-1">${escapeHtml(product.name)}</h3>
+                <p class="text-xs text-slate-500 mt-1 line-clamp-2">${escapeHtml(product.description)}</p>
+              </div>
+              <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                <span class="text-lg font-bold text-indigo-600">NT$ ${product.price.toLocaleString()}</span>
+                <button onclick="addToCart('${escapeHtml(product.id)}')"
+                  class="bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white font-medium text-sm px-3.5 py-2 rounded-lg transition-colors flex items-center gap-1.5 active:scale-95">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                  </svg>
+                  加入
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * 2. 購物車操作邏輯
+     */
+    function addToCart(productId) {
+      const product = products.find(p => p.id === productId);
+      if (!product) return;
+
+      const existingItem = cart.find(item => item.id === productId);
+      if (existingItem) {
+        existingItem.quantity += 1;
+      } else {
+        cart.push({
+          id: product.id,
+          name: product.name,
+          price: product.price,
+          quantity: 1
+        });
+      }
+
+      renderCart();
+    }
+
+    function updateQuantity(productId, delta) {
+      const itemIndex = cart.findIndex(item => item.id === productId);
+      if (itemIndex === -1) return;
+
+      cart[itemIndex].quantity += delta;
+      if (cart[itemIndex].quantity <= 0) {
+        cart.splice(itemIndex, 1);
+      }
+
+      renderCart();
+    }
+
+    function removeFromCart(productId) {
+      cart = cart.filter(item => item.id !== productId);
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      renderCart();
+    }
+
+    function renderCart() {
+      const cartContainer = document.getElementById('cart-items');
+      const totalAmountEl = document.getElementById('cart-total');
+      const totalQtyEl = document.getElementById('total-qty');
+      const clearBtn = document.getElementById('clear-cart-btn');
+
+      if (cart.length === 0) {
+        clearBtn.classList.add('hidden');
+        totalAmountEl.textContent = '0';
+        totalQtyEl.textContent = '(0 件商品)';
+        cartContainer.innerHTML = `
+          <div class="py-8 text-center text-slate-400">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto mb-2 opacity-40" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+            </svg>
+            <p class="text-sm">購物車目前是空的，請從左側選購商品</p>
+          </div>
+        `;
+        return;
+      }
+
+      clearBtn.classList.remove('hidden');
+
+      let totalAmount = 0;
+      let totalQty = 0;
+
+      cartContainer.innerHTML = cart.map(item => {
+        const subtotal = item.price * item.quantity;
+        totalAmount += subtotal;
+        totalQty += item.quantity;
+
+        return `
+          <div class="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <h4 class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(item.name)}</h4>
+              <p class="text-xs text-slate-500 mt-0.5">NT$ ${item.price.toLocaleString()} × ${item.quantity} = <span class="font-medium text-slate-700">NT$ ${subtotal.toLocaleString()}</span></p>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="flex items-center border border-slate-200 rounded-lg bg-slate-50">
+                <button type="button" onclick="updateQuantity('${escapeHtml(item.id)}', -1)"
+                  class="w-7 h-7 flex items-center justify-center text-slate-600 hover:text-indigo-600 hover:bg-slate-200/70 rounded-l-lg transition-colors font-bold">
+                  -
+                </button>
+                <span class="w-8 text-center text-xs font-semibold text-slate-800">${item.quantity}</span>
+                <button type="button" onclick="updateQuantity('${escapeHtml(item.id)}', 1)"
+                  class="w-7 h-7 flex items-center justify-center text-slate-600 hover:text-indigo-600 hover:bg-slate-200/70 rounded-r-lg transition-colors font-bold">
+                  +
+                </button>
+              </div>
+
+              <button type="button" onclick="removeFromCart('${escapeHtml(item.id)}')" title="移除商品"
+                class="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      totalAmountEl.textContent = totalAmount.toLocaleString();
+      totalQtyEl.textContent = `(${totalQty} 件商品)`;
+    }
+
+    /**
+     * 3. 送出訂單至 n8n Webhook 並處理回傳 JSON
+     */
+    async function handleOrderSubmit(event) {
+      event.preventDefault();
+      hideAlert();
+
+      // 驗證購物車是否為空
+      if (cart.length === 0) {
+        showAlert('error', '無法送出訂單', '您的購物車目前是空的，請先將商品加入購物車後再結帳！');
+        return;
+      }
+
+      // 取得表單欄位
+      const name = document.getElementById('customer-name').value.trim();
+      const phone = document.getElementById('customer-phone').value.trim();
+      const email = document.getElementById('customer-email').value.trim();
+      const note = document.getElementById('customer-note').value.trim();
+
+      // 計算總金額與總數量
+      const totalAmount = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+      const totalQuantity = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+      // 打包成送往 n8n 的 JSON Payload
+      const orderPayload = {
+        orderTime: new Date().toISOString(),
+        customer: {
+          name,
+          phone,
+          email,
+          note
+        },
+        items: cart.map(item => ({
+          id: item.id,
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity,
+          subtotal: item.price * item.quantity
+        })),
+        summary: {
+          totalQuantity,
+          totalAmount
+        }
+      };
+
+      // 切換按鈕為載入中狀態
+      setSubmitLoading(true);
+
+      try {
+        const response = await fetch(N8N_WEBHOOK_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify(orderPayload)
+        });
+
+        // 嘗試解析 n8n Respond to Webhook 回傳的 JSON
+        let responseData = {};
+        const contentType = response.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+          responseData = await response.json();
+        } else {
+          const textData = await response.text();
+          try {
+            responseData = JSON.parse(textData);
+          } catch {
+            responseData = { message: textData || '訂單已送出' };
+          }
+        }
+
+        if (!response.ok) {
+          throw new Error(responseData.message || `伺服器回應錯誤 (${response.status})`);
+        }
+
+        // 檢查業務邏輯狀態（若後端回傳 status: "error" 或 success: false）
+        if (responseData.status === 'error' || responseData.success === false) {
+          showAlert('error', '訂單處理失敗', responseData.message || '後端系統拒絕了此筆訂單。');
+          return;
+        }
+
+        // 成功：顯示 n8n 回傳的訊息，並清空購物車與表單
+        const successMsg = responseData.message || '訂單已成功送出！我們將盡快為您處理。';
+        showAlert('success', '訂單建立成功', successMsg);
+
+        clearCart();
+        document.getElementById('checkout-form').reset();
+
+      } catch (error) {
+        console.error('送出訂單至 n8n 失敗:', error);
+        showAlert(
+          'error',
+          '訂單送出失敗',
+          `無法連線至自動化系統 (${error.message})。請確認本機 n8n 服務已啟動、Webhook 處於監聽狀態且已設定允許 CORS。`
+        );
+      } finally {
+        setSubmitLoading(false);
+      }
+    }
+
+    /**
+     * 輔助函式：控制送出按鈕載入狀態
+     */
+    function setSubmitLoading(isLoading) {
+      const btn = document.getElementById('submit-btn');
+      const btnText = document.getElementById('submit-btn-text');
+      const spinner = document.getElementById('submit-spinner');
+
+      btn.disabled = isLoading;
+      if (isLoading) {
+        btnText.textContent = '訂單處理中...';
+        spinner.classList.remove('hidden');
+      } else {
+        btnText.textContent = '確認送出訂單';
+        spinner.classList.add('hidden');
+      }
+    }
+
+    /**
+     * 輔助函式：顯示頂部 Alert 提示框
+     */
+    function showAlert(type, title, message) {
+      const alertBox = document.getElementById('alert-box');
+      const alertIcon = document.getElementById('alert-icon');
+      const alertTitle = document.getElementById('alert-title');
+      const alertMessage = document.getElementById('alert-message');
+
+      alertBox.className = 'rounded-xl p-4 border shadow-sm transition-all duration-300 flex items-start justify-between gap-3';
+
+      if (type === 'success') {
+        alertBox.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+        alertIcon.innerHTML = `
+          <svg class="h-5 w-5 text-emerald-500" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+          </svg>
+        `;
+      } else {
+        alertBox.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-800');
+        alertIcon.innerHTML = `
+          <svg class="h-5 w-5 text-rose-500" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+          </svg>
+        `;
+      }
+
+      alertTitle.textContent = title;
+      alertMessage.textContent = message;
+      alertBox.classList.remove('hidden');
+
+      // 自動捲動至頂部讓使用者看到提示訊息
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function hideAlert() {
+      document.getElementById('alert-box').classList.add('hidden');
+    }
+
+    /**
+     * 輔助函式：防止 XSS 跳脫字元
+     */
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>
